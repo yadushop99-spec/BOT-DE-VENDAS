@@ -41,6 +41,14 @@ function savePainels(data) {
   fs.writeJsonSync(painelsPath, data);
 }
 
+// ID do cargo de dono — único autorizado a configurar painel e produtos
+const CARGO_DONO = "1510007034743881792";
+
+// Verifica se o membro possui o cargo de dono
+function isDono(member) {
+  return member.roles.cache.has(CARGO_DONO);
+}
+
 client.once("ready", () => {
   console.log(`${client.user.tag} online`);
 });
@@ -50,6 +58,13 @@ client.on("messageCreate", async (message) => {
   if (message.author.bot) return;
 
   if (message.content === ".vendas") {
+
+    // Apenas o dono pode criar painéis
+    if (!isDono(message.member)) {
+      return message.reply({
+        content: "Sem permissão.",
+      });
+    }
 
     const embed = new EmbedBuilder()
       .setColor("#6a00ff")
@@ -116,6 +131,14 @@ client.on("interactionCreate", async (interaction) => {
     interaction.customId.startsWith("configurar_")
   ) {
 
+    // Apenas o dono pode configurar o painel
+    if (!isDono(interaction.member)) {
+      return interaction.reply({
+        content: "Sem permissão.",
+        ephemeral: true
+      });
+    }
+
     const painelId =
       interaction.customId.split("_")[1];
 
@@ -156,6 +179,14 @@ client.on("interactionCreate", async (interaction) => {
     interaction.isModalSubmit() &&
     interaction.customId.startsWith("modalConfig_")
   ) {
+
+    // Apenas o dono pode salvar configurações do painel
+    if (!isDono(interaction.member)) {
+      return interaction.reply({
+        content: "Sem permissão.",
+        ephemeral: true
+      });
+    }
 
     const painelId =
       interaction.customId.split("_")[1];
@@ -252,6 +283,14 @@ client.on("interactionCreate", async (interaction) => {
     interaction.customId.startsWith("produto_")
   ) {
 
+    // Apenas o dono pode adicionar produtos
+    if (!isDono(interaction.member)) {
+      return interaction.reply({
+        content: "Sem permissão.",
+        ephemeral: true
+      });
+    }
+
     const painelId =
       interaction.customId.split("_")[1];
 
@@ -302,6 +341,14 @@ client.on("interactionCreate", async (interaction) => {
     interaction.isModalSubmit() &&
     interaction.customId.startsWith("modalProduto_")
   ) {
+
+    // Apenas o dono pode salvar produtos
+    if (!isDono(interaction.member)) {
+      return interaction.reply({
+        content: "Sem permissão.",
+        ephemeral: true
+      });
+    }
 
     const painelId =
       interaction.customId.split("_")[1];
