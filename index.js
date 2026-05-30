@@ -84,7 +84,7 @@ client.on("messageCreate", async (message) => {
       nome: "Novo Painel",
       descricao: "Configure seu painel.",
       imagem: "",
-      mistic: "",
+      chavePix: "",
       produtos: []
     });
 
@@ -121,16 +121,16 @@ client.on("interactionCreate", async (interaction) => {
       .setLabel("URL da Imagem")
       .setStyle(TextInputStyle.Short);
 
-    const api = new TextInputBuilder()
-      .setCustomId("api")
-      .setLabel("API MisticPay")
+    const pix = new TextInputBuilder()
+      .setCustomId("pix")
+      .setLabel("Chave Pix")
       .setStyle(TextInputStyle.Short);
 
     modal.addComponents(
       new ActionRowBuilder().addComponents(nome),
       new ActionRowBuilder().addComponents(descricao),
       new ActionRowBuilder().addComponents(imagem),
-      new ActionRowBuilder().addComponents(api)
+      new ActionRowBuilder().addComponents(pix)
     );
 
     return interaction.showModal(modal);
@@ -154,7 +154,7 @@ client.on("interactionCreate", async (interaction) => {
     painel.nome = interaction.fields.getTextInputValue("nome");
     painel.descricao = interaction.fields.getTextInputValue("descricao");
     painel.imagem = interaction.fields.getTextInputValue("imagem");
-    painel.mistic = interaction.fields.getTextInputValue("api");
+    painel.chavePix = interaction.fields.getTextInputValue("pix");
 
     savePainels(painels);
 
@@ -181,11 +181,11 @@ client.on("interactionCreate", async (interaction) => {
 
     );
 
-    const menu = new StringSelectMenuBuilder()
-      .setCustomId("comprar")
-      .setPlaceholder("Selecione um Produto");
-
     if (painel.produtos.length > 0) {
+
+      const menu = new StringSelectMenuBuilder()
+        .setCustomId("comprar")
+        .setPlaceholder("Selecione um Produto");
 
       painel.produtos.forEach((p, i) => {
 
@@ -371,7 +371,7 @@ client.on("interactionCreate", async (interaction) => {
       .setDescription(`
 💸 Valor: R$ ${produto.valor}
 
-⏰ Este carrinho será fechado em 10 minutos.
+⏰ Você possui 10 minutos para pagar.
       `);
 
     const row = new ActionRowBuilder().addComponents(
@@ -410,18 +410,67 @@ client.on("interactionCreate", async (interaction) => {
     interaction.customId === "pagar"
   ) {
 
+    const painels = getPainels();
+
+    const painel = painels.find(
+      p => p.guildId === interaction.guild.id
+    );
+
+    if (!painel) return;
+
+    const modal = new ModalBuilder()
+      .setCustomId("modalComprovante")
+      .setTitle("Pagamento Pix");
+
+    const comprovante = new TextInputBuilder()
+      .setCustomId("comprovante")
+      .setLabel("Link da Foto do Comprovante")
+      .setStyle(TextInputStyle.Paragraph)
+      .setRequired(true);
+
+    modal.addComponents(
+      new ActionRowBuilder().addComponents(comprovante)
+    );
+
+    interaction.showModal(modal);
+
+  }
+
+  // COMPROVANTE
+  if (
+    interaction.isModalSubmit() &&
+    interaction.customId === "modalComprovante"
+  ) {
+
+    const painels = getPainels();
+
+    const painel = painels[0];
+
+    const comprovante =
+      interaction.fields.getTextInputValue("comprovante");
+
     const embed = new EmbedBuilder()
       .setColor("#6a00ff")
       .setTitle("Pagamento Pix")
       .setDescription(`
-🔄 Integre a API da MisticPay aqui.
+💸 Chave Pix:
 
-Após pagamento aprovado:
+\`\`\`
+${painel.chavePix}
+\`\`\`
 
-✅ Produto será entregue automaticamente.
+📎 Comprovante:
+${comprovante}
+
+⏰ Aguarde o suporte confirmar.
       `);
 
     const row = new ActionRowBuilder().addComponents(
+
+      new ButtonBuilder()
+        .setCustomId("confirmar")
+        .setLabel("✅ Confirmar")
+        .setStyle(ButtonStyle.Success),
 
       new ButtonBuilder()
         .setCustomId("fechar")
@@ -433,6 +482,45 @@ Após pagamento aprovado:
     interaction.reply({
       embeds: [embed],
       components: [row]
+    });
+
+  }
+
+  // CONFIRMAR
+  if (
+    interaction.isButton() &&
+    interaction.customId === "confirmar"
+  ) {
+
+    if (
+      !interaction.member.roles.cache.has(
+        "1510007036795162664"
+      )
+    ) {
+
+      return interaction.reply({
+        content: "Sem permissão.",
+        ephemeral: true
+      });
+
+    }
+
+    const embed = new EmbedBuilder()
+      .setColor("Green")
+      .setTitle("Pagamento Confirmado")
+      .setDescription(`
+✅ Pagamento confirmado.
+
+📦 Produto entregue na DM.
+      `);
+
+    await interaction.channel.send({
+      embeds: [embed]
+    });
+
+    interaction.reply({
+      content: "Pagamento aprovado.",
+      ephemeral: true
     });
 
   }
