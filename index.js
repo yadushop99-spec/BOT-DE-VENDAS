@@ -59,14 +59,10 @@ client.on("messageCreate", async (message) => {
     const row = new ActionRowBuilder().addComponents(
 
       new ButtonBuilder()
-        .setCustomId(`configurar_temp`)
+        .setCustomId("temp")
         .setLabel("⚙ Configurar")
-        .setStyle(ButtonStyle.Secondary),
-
-      new ButtonBuilder()
-        .setCustomId(`produto_temp`)
-        .setLabel("➕ Adicionar Produto")
-        .setStyle(ButtonStyle.Success)
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(true)
 
     );
 
@@ -84,8 +80,6 @@ client.on("messageCreate", async (message) => {
       nome: "Novo Painel",
       descricao: "Configure seu painel.",
       imagem: "",
-      pix: "",
-      qr: "",
       produtos: []
     });
 
@@ -132,34 +126,25 @@ client.on("interactionCreate", async (interaction) => {
     const nome = new TextInputBuilder()
       .setCustomId("nome")
       .setLabel("Nome do Painel")
+      .setRequired(true)
       .setStyle(TextInputStyle.Short);
 
     const descricao = new TextInputBuilder()
       .setCustomId("descricao")
       .setLabel("Descrição")
+      .setRequired(true)
       .setStyle(TextInputStyle.Paragraph);
 
     const imagem = new TextInputBuilder()
       .setCustomId("imagem")
       .setLabel("URL da Imagem")
-      .setStyle(TextInputStyle.Short);
-
-    const pix = new TextInputBuilder()
-      .setCustomId("pix")
-      .setLabel("Chave Pix")
-      .setStyle(TextInputStyle.Short);
-
-    const qr = new TextInputBuilder()
-      .setCustomId("qr")
-      .setLabel("URL QR CODE")
+      .setRequired(false)
       .setStyle(TextInputStyle.Short);
 
     modal.addComponents(
       new ActionRowBuilder().addComponents(nome),
       new ActionRowBuilder().addComponents(descricao),
-      new ActionRowBuilder().addComponents(imagem),
-      new ActionRowBuilder().addComponents(pix),
-      new ActionRowBuilder().addComponents(qr)
+      new ActionRowBuilder().addComponents(imagem)
     );
 
     return interaction.showModal(modal);
@@ -191,12 +176,6 @@ client.on("interactionCreate", async (interaction) => {
 
     painel.imagem =
       interaction.fields.getTextInputValue("imagem");
-
-    painel.pix =
-      interaction.fields.getTextInputValue("pix");
-
-    painel.qr =
-      interaction.fields.getTextInputValue("qr");
 
     savePainels(painels);
 
@@ -267,7 +246,7 @@ client.on("interactionCreate", async (interaction) => {
 
   }
 
-  // PRODUTO
+  // ABRIR MODAL PRODUTO
   if (
     interaction.isButton() &&
     interaction.customId.startsWith("produto_")
@@ -290,6 +269,16 @@ client.on("interactionCreate", async (interaction) => {
       .setLabel("Valor")
       .setStyle(TextInputStyle.Short);
 
+    const pix = new TextInputBuilder()
+      .setCustomId("pix")
+      .setLabel("Chave Pix")
+      .setStyle(TextInputStyle.Short);
+
+    const qr = new TextInputBuilder()
+      .setCustomId("qr")
+      .setLabel("URL QR CODE")
+      .setStyle(TextInputStyle.Short);
+
     const estoque = new TextInputBuilder()
       .setCustomId("estoque")
       .setLabel("Estoque")
@@ -299,6 +288,8 @@ client.on("interactionCreate", async (interaction) => {
     modal.addComponents(
       new ActionRowBuilder().addComponents(nome),
       new ActionRowBuilder().addComponents(valor),
+      new ActionRowBuilder().addComponents(pix),
+      new ActionRowBuilder().addComponents(qr),
       new ActionRowBuilder().addComponents(estoque)
     );
 
@@ -326,6 +317,8 @@ client.on("interactionCreate", async (interaction) => {
     painel.produtos.push({
       nome: interaction.fields.getTextInputValue("nome"),
       valor: interaction.fields.getTextInputValue("valor"),
+      pix: interaction.fields.getTextInputValue("pix"),
+      qr: interaction.fields.getTextInputValue("qr"),
       estoque: interaction.fields
         .getTextInputValue("estoque")
         .split("\n")
@@ -442,7 +435,7 @@ client.on("interactionCreate", async (interaction) => {
     const row = new ActionRowBuilder().addComponents(
 
       new ButtonBuilder()
-        .setCustomId(`pagar_${painel.mensagemId}`)
+        .setCustomId(`pagar_${painelId}_${interaction.values[0]}`)
         .setLabel("💸 Pagar")
         .setStyle(ButtonStyle.Success)
 
@@ -467,8 +460,11 @@ client.on("interactionCreate", async (interaction) => {
     interaction.customId.startsWith("pagar_")
   ) {
 
-    const painelId =
-      interaction.customId.split("_")[1];
+    const args =
+      interaction.customId.split("_");
+
+    const painelId = args[1];
+    const produtoIndex = args[2];
 
     const painels = getPainels();
 
@@ -478,6 +474,9 @@ client.on("interactionCreate", async (interaction) => {
 
     if (!painel) return;
 
+    const produto =
+      painel.produtos[produtoIndex];
+
     const embed = new EmbedBuilder()
       .setColor("#6a00ff")
       .setTitle("Pagamento Pix")
@@ -485,12 +484,12 @@ client.on("interactionCreate", async (interaction) => {
 💸 Chave Pix:
 
 \`\`\`
-${painel.pix}
+${produto.pix}
 \`\`\`
 
 📎 Após pagar envie o comprovante.
       `)
-      .setImage(painel.qr);
+      .setImage(produto.qr);
 
     const row = new ActionRowBuilder().addComponents(
 
@@ -513,7 +512,7 @@ ${painel.pix}
 
   }
 
-  // COMPROVANTE
+  // ENVIAR COMPROVANTE
   if (
     interaction.isButton() &&
     interaction.customId === "comprovante"
@@ -525,7 +524,7 @@ ${painel.pix}
 
     const comprovante = new TextInputBuilder()
       .setCustomId("link")
-      .setLabel("Link da Foto")
+      .setLabel("Link do comprovante")
       .setStyle(TextInputStyle.Paragraph);
 
     modal.addComponents(
@@ -536,7 +535,7 @@ ${painel.pix}
 
   }
 
-  // ENVIAR COMPROVANTE
+  // RECEBER COMPROVANTE
   if (
     interaction.isModalSubmit() &&
     interaction.customId === "modalComprovante"
@@ -549,10 +548,9 @@ ${painel.pix}
       .setColor("#6a00ff")
       .setTitle("Comprovante Enviado")
       .setDescription(`
-📎 Comprovante:
-${link}
+📎 ${link}
 
-⏰ Aguarde confirmação.
+⏰ Aguarde confirmação do suporte.
       `);
 
     const row = new ActionRowBuilder().addComponents(
