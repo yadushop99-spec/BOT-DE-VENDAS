@@ -17,7 +17,6 @@ const {
 } = require("discord.js");
 
 const mercadopago = require("mercadopago");
-const QRCode = require("qrcode");
 const fs = require("fs-extra");
 
 const client = new Client({
@@ -59,6 +58,7 @@ client.on("ready", () => {
 });
 
 client.on("messageCreate", async (message) => {
+
   if (message.author.bot) return;
 
   if (message.content === ".vendas") {
@@ -71,9 +71,12 @@ client.on("messageCreate", async (message) => {
       .setTitle(config.nome)
       .setDescription(config.descricao);
 
-    if (config.imagem) embed.setImage(config.imagem);
+    if (config.imagem) {
+      embed.setImage(config.imagem);
+    }
 
     const row1 = new ActionRowBuilder().addComponents(
+
       new ButtonBuilder()
         .setCustomId("configurar")
         .setLabel("⚙ Configurar")
@@ -83,33 +86,53 @@ client.on("messageCreate", async (message) => {
         .setCustomId("estoque")
         .setLabel("➕ Adicionar Estoque")
         .setStyle(ButtonStyle.Success)
+
     );
 
-    const menu = new StringSelectMenuBuilder()
-      .setCustomId("produtos")
-      .setPlaceholder("Selecione um Produto");
+    // MENU PRODUTOS
+    if (produtos.length > 0) {
 
-    produtos.forEach((p, i) => {
-      menu.addOptions({
-        label: p.nome,
-        description: `R$ ${p.valor}`,
-        value: `${i}`
+      const menu = new StringSelectMenuBuilder()
+        .setCustomId("produtos")
+        .setPlaceholder("Selecione um Produto");
+
+      produtos.forEach((p, i) => {
+
+        menu.addOptions({
+          label: p.nome,
+          description: `R$ ${p.valor}`,
+          value: `${i}`
+        });
+
       });
-    });
 
-    const row2 = new ActionRowBuilder().addComponents(menu);
+      const row2 = new ActionRowBuilder().addComponents(menu);
 
-    message.channel.send({
-      embeds: [embed],
-      components: [row1, row2]
-    });
+      message.channel.send({
+        embeds: [embed],
+        components: [row1, row2]
+      });
+
+    } else {
+
+      message.channel.send({
+        embeds: [embed],
+        components: [row1]
+      });
+
+    }
+
   }
+
 });
 
 client.on("interactionCreate", async (interaction) => {
 
-  // CONFIGURAÇÃO
-  if (interaction.isButton() && interaction.customId === "configurar") {
+  // CONFIGURAR
+  if (
+    interaction.isButton() &&
+    interaction.customId === "configurar"
+  ) {
 
     const modal = new ModalBuilder()
       .setCustomId("modalConfig")
@@ -149,10 +172,14 @@ client.on("interactionCreate", async (interaction) => {
     );
 
     return interaction.showModal(modal);
+
   }
 
   // SALVAR CONFIG
-  if (interaction.isModalSubmit() && interaction.customId === "modalConfig") {
+  if (
+    interaction.isModalSubmit() &&
+    interaction.customId === "modalConfig"
+  ) {
 
     const data = {
       nome: interaction.fields.getTextInputValue("nome"),
@@ -168,10 +195,14 @@ client.on("interactionCreate", async (interaction) => {
       content: "Painel configurado.",
       ephemeral: true
     });
+
   }
 
-  // ADICIONAR ESTOQUE
-  if (interaction.isButton() && interaction.customId === "estoque") {
+  // ESTOQUE
+  if (
+    interaction.isButton() &&
+    interaction.customId === "estoque"
+  ) {
 
     const modal = new ModalBuilder()
       .setCustomId("modalEstoque")
@@ -200,10 +231,14 @@ client.on("interactionCreate", async (interaction) => {
     );
 
     return interaction.showModal(modal);
+
   }
 
   // SALVAR ESTOQUE
-  if (interaction.isModalSubmit() && interaction.customId === "modalEstoque") {
+  if (
+    interaction.isModalSubmit() &&
+    interaction.customId === "modalEstoque"
+  ) {
 
     const produtos = getEstoque();
 
@@ -221,10 +256,14 @@ client.on("interactionCreate", async (interaction) => {
       content: "Produto adicionado.",
       ephemeral: true
     });
+
   }
 
-  // SELECIONAR PRODUTO
-  if (interaction.isStringSelectMenu() && interaction.customId === "produtos") {
+  // PRODUTO
+  if (
+    interaction.isStringSelectMenu() &&
+    interaction.customId === "produtos"
+  ) {
 
     const produtos = getEstoque();
     const produto = produtos[interaction.values[0]];
@@ -247,13 +286,17 @@ client.on("interactionCreate", async (interaction) => {
     const embed = new EmbedBuilder()
       .setColor("#6a00ff")
       .setTitle(produto.nome)
-      .setDescription(`Valor: R$ ${produto.valor}`);
+      .setDescription(`
+💸 Valor: R$ ${produto.valor}
+      `);
 
     const row = new ActionRowBuilder().addComponents(
+
       new ButtonBuilder()
         .setCustomId(`pagar_${interaction.values[0]}`)
         .setLabel("💸 Pagar")
         .setStyle(ButtonStyle.Success)
+
     );
 
     canal.send({
@@ -267,15 +310,25 @@ client.on("interactionCreate", async (interaction) => {
       ephemeral: true
     });
 
+    // APAGAR EM 10 MIN
     setTimeout(() => {
-      if (canal.deletable) canal.delete().catch(() => {});
+
+      if (canal.deletable) {
+        canal.delete().catch(() => {});
+      }
+
     }, 600000);
+
   }
 
-  // PAGAR
-  if (interaction.isButton() && interaction.customId.startsWith("pagar_")) {
+  // PAGAMENTO
+  if (
+    interaction.isButton() &&
+    interaction.customId.startsWith("pagar_")
+  ) {
 
     const id = interaction.customId.split("_")[1];
+
     const produtos = getEstoque();
     const produto = produtos[id];
     const config = getConfig();
@@ -295,28 +348,30 @@ client.on("interactionCreate", async (interaction) => {
 
     const pagamento = await mercadopago.payment.create(payment_data);
 
-    const qr = pagamento.body.point_of_interaction.transaction_data.qr_code;
-    const qrimg = pagamento.body.point_of_interaction.transaction_data.qr_code_base64;
+    const qr =
+      pagamento.body.point_of_interaction
+        .transaction_data.qr_code;
 
     const embed = new EmbedBuilder()
       .setColor("#6a00ff")
       .setTitle("Pagamento Pix")
       .setDescription(`
-Valor: R$ ${produto.valor}
+💸 Valor: R$ ${produto.valor}
 
-Copie e cole:
+📋 Copie e Cole:
+
 \`\`\`
 ${qr}
 \`\`\`
 
-Você possui 10 minutos para pagar.
-`);
+⏰ Você possui 10 minutos para pagar.
+      `);
 
     await interaction.reply({
       embeds: [embed]
     });
 
-    // VERIFICAÇÃO
+    // VERIFICAR PAGAMENTO
     const intervalo = setInterval(async () => {
 
       const status = await mercadopago.payment.findById(
@@ -335,14 +390,16 @@ Você possui 10 minutos para pagar.
           .setColor("Green")
           .setTitle("Pagamento Aprovado")
           .setDescription(`
-Você receberá seu produto daqui um momento.
-`);
+✅ Você receberá seu produto daqui um momento.
+          `);
 
         const row = new ActionRowBuilder().addComponents(
+
           new ButtonBuilder()
             .setCustomId("fechar")
             .setLabel("🗑 Excluir Canal")
             .setStyle(ButtonStyle.Danger)
+
         );
 
         await interaction.channel.send({
@@ -351,23 +408,34 @@ Você receberá seu produto daqui um momento.
         });
 
         await interaction.user.send(`
-Seu produto:
+📦 Seu Produto:
+
 ${item}
-`);
+        `);
 
       }
 
     }, 5000);
+
   }
 
-  // FECHAR
-  if (interaction.isButton() && interaction.customId === "fechar") {
+  // FECHAR CANAL
+  if (
+    interaction.isButton() &&
+    interaction.customId === "fechar"
+  ) {
 
-    if (!interaction.member.roles.cache.has("1510007036795162664")) {
+    if (
+      !interaction.member.roles.cache.has(
+        "1510007036795162664"
+      )
+    ) {
+
       return interaction.reply({
         content: "Sem permissão.",
         ephemeral: true
       });
+
     }
 
     interaction.reply({
@@ -376,8 +444,11 @@ ${item}
     });
 
     setTimeout(() => {
+
       interaction.channel.delete().catch(() => {});
+
     }, 2000);
+
   }
 
 });
