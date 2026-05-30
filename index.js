@@ -104,7 +104,7 @@ client.on("interactionCreate", async (interaction) => {
   ) {
 
     const modal = new ModalBuilder()
-      .setCustomId("modalConfig")
+      .setCustomId(`modalConfig_${interaction.message.id}`)
       .setTitle("Configurar Painel");
 
     const nome = new TextInputBuilder()
@@ -129,7 +129,7 @@ client.on("interactionCreate", async (interaction) => {
 
     const qr = new TextInputBuilder()
       .setCustomId("qr")
-      .setLabel("URL do QR Code")
+      .setLabel("URL QR CODE")
       .setStyle(TextInputStyle.Short);
 
     modal.addComponents(
@@ -147,13 +147,16 @@ client.on("interactionCreate", async (interaction) => {
   // SALVAR CONFIG
   if (
     interaction.isModalSubmit() &&
-    interaction.customId === "modalConfig"
+    interaction.customId.startsWith("modalConfig_")
   ) {
+
+    const messageId =
+      interaction.customId.split("_")[1];
 
     const painels = getPainels();
 
     const painel = painels.find(
-      p => p.mensagemId === interaction.message.id
+      p => p.mensagemId === messageId
     );
 
     if (!painel) return;
@@ -174,6 +177,14 @@ client.on("interactionCreate", async (interaction) => {
       interaction.fields.getTextInputValue("qr");
 
     savePainels(painels);
+
+    const canal = await client.channels.fetch(
+      painel.canalId
+    );
+
+    const mensagem = await canal.messages.fetch(
+      painel.mensagemId
+    );
 
     const embed = new EmbedBuilder()
       .setColor("#6a00ff")
@@ -198,10 +209,12 @@ client.on("interactionCreate", async (interaction) => {
 
     );
 
+    const components = [row1];
+
     if (painel.produtos.length > 0) {
 
       const menu = new StringSelectMenuBuilder()
-        .setCustomId("comprar")
+        .setCustomId(`comprar_${painel.mensagemId}`)
         .setPlaceholder("Selecione um Produto");
 
       painel.produtos.forEach((p, i) => {
@@ -214,22 +227,16 @@ client.on("interactionCreate", async (interaction) => {
 
       });
 
-      const row2 =
-        new ActionRowBuilder().addComponents(menu);
-
-      await interaction.message.edit({
-        embeds: [embed],
-        components: [row1, row2]
-      });
-
-    } else {
-
-      await interaction.message.edit({
-        embeds: [embed],
-        components: [row1]
-      });
+      components.push(
+        new ActionRowBuilder().addComponents(menu)
+      );
 
     }
+
+    await mensagem.edit({
+      embeds: [embed],
+      components
+    });
 
     interaction.reply({
       content: "Painel atualizado.",
@@ -245,7 +252,7 @@ client.on("interactionCreate", async (interaction) => {
   ) {
 
     const modal = new ModalBuilder()
-      .setCustomId("modalProduto")
+      .setCustomId(`modalProduto_${interaction.message.id}`)
       .setTitle("Adicionar Produto");
 
     const nome = new TextInputBuilder()
@@ -261,7 +268,7 @@ client.on("interactionCreate", async (interaction) => {
     const estoque = new TextInputBuilder()
       .setCustomId("estoque")
       .setLabel("Estoque")
-      .setPlaceholder("login:senha")
+      .setPlaceholder("1 linha = 1 produto")
       .setStyle(TextInputStyle.Paragraph);
 
     modal.addComponents(
@@ -277,13 +284,16 @@ client.on("interactionCreate", async (interaction) => {
   // SALVAR PRODUTO
   if (
     interaction.isModalSubmit() &&
-    interaction.customId === "modalProduto"
+    interaction.customId.startsWith("modalProduto_")
   ) {
+
+    const messageId =
+      interaction.customId.split("_")[1];
 
     const painels = getPainels();
 
     const painel = painels.find(
-      p => p.mensagemId === interaction.message.id
+      p => p.mensagemId === messageId
     );
 
     if (!painel) return;
@@ -297,6 +307,14 @@ client.on("interactionCreate", async (interaction) => {
     });
 
     savePainels(painels);
+
+    const canal = await client.channels.fetch(
+      painel.canalId
+    );
+
+    const mensagem = await canal.messages.fetch(
+      painel.mensagemId
+    );
 
     const embed = new EmbedBuilder()
       .setColor("#6a00ff")
@@ -322,7 +340,7 @@ client.on("interactionCreate", async (interaction) => {
     );
 
     const menu = new StringSelectMenuBuilder()
-      .setCustomId("comprar")
+      .setCustomId(`comprar_${painel.mensagemId}`)
       .setPlaceholder("Selecione um Produto");
 
     painel.produtos.forEach((p, i) => {
@@ -335,10 +353,9 @@ client.on("interactionCreate", async (interaction) => {
 
     });
 
-    const row2 =
-      new ActionRowBuilder().addComponents(menu);
+    const row2 = new ActionRowBuilder().addComponents(menu);
 
-    await interaction.message.edit({
+    await mensagem.edit({
       embeds: [embed],
       components: [row1, row2]
     });
@@ -353,13 +370,16 @@ client.on("interactionCreate", async (interaction) => {
   // COMPRAR
   if (
     interaction.isStringSelectMenu() &&
-    interaction.customId === "comprar"
+    interaction.customId.startsWith("comprar_")
   ) {
+
+    const painelId =
+      interaction.customId.split("_")[1];
 
     const painels = getPainels();
 
     const painel = painels.find(
-      p => p.mensagemId === interaction.message.id
+      p => p.mensagemId === painelId
     );
 
     if (!painel) return;
@@ -397,7 +417,7 @@ client.on("interactionCreate", async (interaction) => {
     const row = new ActionRowBuilder().addComponents(
 
       new ButtonBuilder()
-        .setCustomId("pagar")
+        .setCustomId(`pagar_${painel.mensagemId}`)
         .setLabel("💸 Pagar")
         .setStyle(ButtonStyle.Success)
 
@@ -414,26 +434,21 @@ client.on("interactionCreate", async (interaction) => {
       ephemeral: true
     });
 
-    setTimeout(() => {
-
-      if (canal.deletable) {
-        canal.delete().catch(() => {});
-      }
-
-    }, 600000);
-
   }
 
   // PAGAR
   if (
     interaction.isButton() &&
-    interaction.customId === "pagar"
+    interaction.customId.startsWith("pagar_")
   ) {
+
+    const painelId =
+      interaction.customId.split("_")[1];
 
     const painels = getPainels();
 
     const painel = painels.find(
-      p => p.guildId === interaction.guild.id
+      p => p.mensagemId === painelId
     );
 
     if (!painel) return;
@@ -448,7 +463,7 @@ client.on("interactionCreate", async (interaction) => {
 ${painel.pix}
 \`\`\`
 
-📎 Envie o comprovante após o pagamento.
+📎 Após pagar envie o comprovante.
       `)
       .setImage(painel.qr);
 
@@ -473,7 +488,7 @@ ${painel.pix}
 
   }
 
-  // MODAL COMPROVANTE
+  // COMPROVANTE
   if (
     interaction.isButton() &&
     interaction.customId === "comprovante"
@@ -485,7 +500,7 @@ ${painel.pix}
 
     const comprovante = new TextInputBuilder()
       .setCustomId("link")
-      .setLabel("Link da Foto do Comprovante")
+      .setLabel("Link da Foto")
       .setStyle(TextInputStyle.Paragraph);
 
     modal.addComponents(
@@ -496,7 +511,7 @@ ${painel.pix}
 
   }
 
-  // RECEBER COMPROVANTE
+  // ENVIAR COMPROVANTE
   if (
     interaction.isModalSubmit() &&
     interaction.customId === "modalComprovante"
@@ -512,7 +527,7 @@ ${painel.pix}
 📎 Comprovante:
 ${link}
 
-⏰ Aguarde o suporte confirmar.
+⏰ Aguarde confirmação.
       `);
 
     const row = new ActionRowBuilder().addComponents(
@@ -612,9 +627,7 @@ ${link}
     });
 
     setTimeout(() => {
-
       interaction.channel.delete().catch(() => {});
-
     }, 2000);
 
   }
