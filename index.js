@@ -16,7 +16,6 @@ const {
   ChannelType
 } = require("discord.js");
 
-const mercadopago = require("mercadopago");
 const fs = require("fs-extra");
 
 const client = new Client({
@@ -28,32 +27,21 @@ const client = new Client({
   partials: [Partials.Channel]
 });
 
-const configPath = "./config.json";
-const estoquePath = "./estoque.json";
+const painelsPath = "./painels.json";
 
-if (!fs.existsSync(configPath)) {
-  fs.writeJsonSync(configPath, {
-    nome: "Painel",
-    descricao: "Configure o painel",
-    imagem: "",
-    pix: "",
-    token: ""
-  });
+if (!fs.existsSync(painelsPath)) {
+  fs.writeJsonSync(painelsPath, []);
 }
 
-if (!fs.existsSync(estoquePath)) {
-  fs.writeJsonSync(estoquePath, []);
+function getPainels() {
+  return fs.readJsonSync(painelsPath);
 }
 
-function getConfig() {
-  return fs.readJsonSync(configPath);
+function savePainels(data) {
+  fs.writeJsonSync(painelsPath, data);
 }
 
-function getEstoque() {
-  return fs.readJsonSync(estoquePath);
-}
-
-client.on("ready", () => {
+client.once("ready", () => {
   console.log(`${client.user.tag} online`);
 });
 
@@ -63,19 +51,12 @@ client.on("messageCreate", async (message) => {
 
   if (message.content === ".vendas") {
 
-    const config = getConfig();
-    const produtos = getEstoque();
-
     const embed = new EmbedBuilder()
       .setColor("#6a00ff")
-      .setTitle(config.nome)
-      .setDescription(config.descricao);
+      .setTitle("Novo Painel")
+      .setDescription("Configure seu painel.");
 
-    if (config.imagem) {
-      embed.setImage(config.imagem);
-    }
-
-    const row1 = new ActionRowBuilder().addComponents(
+    const row = new ActionRowBuilder().addComponents(
 
       new ButtonBuilder()
         .setCustomId("configurar")
@@ -83,44 +64,31 @@ client.on("messageCreate", async (message) => {
         .setStyle(ButtonStyle.Secondary),
 
       new ButtonBuilder()
-        .setCustomId("estoque")
-        .setLabel("➕ Adicionar Estoque")
+        .setCustomId("produto")
+        .setLabel("➕ Adicionar Produto")
         .setStyle(ButtonStyle.Success)
 
     );
 
-    // MENU PRODUTOS
-    if (produtos.length > 0) {
+    const painelMsg = await message.channel.send({
+      embeds: [embed],
+      components: [row]
+    });
 
-      const menu = new StringSelectMenuBuilder()
-        .setCustomId("produtos")
-        .setPlaceholder("Selecione um Produto");
+    const painels = getPainels();
 
-      produtos.forEach((p, i) => {
+    painels.push({
+      guildId: message.guild.id,
+      canalId: message.channel.id,
+      mensagemId: painelMsg.id,
+      nome: "Novo Painel",
+      descricao: "Configure seu painel.",
+      imagem: "",
+      mistic: "",
+      produtos: []
+    });
 
-        menu.addOptions({
-          label: p.nome,
-          description: `R$ ${p.valor}`,
-          value: `${i}`
-        });
-
-      });
-
-      const row2 = new ActionRowBuilder().addComponents(menu);
-
-      message.channel.send({
-        embeds: [embed],
-        components: [row1, row2]
-      });
-
-    } else {
-
-      message.channel.send({
-        embeds: [embed],
-        components: [row1]
-      });
-
-    }
+    savePainels(painels);
 
   }
 
@@ -153,22 +121,16 @@ client.on("interactionCreate", async (interaction) => {
       .setLabel("URL da Imagem")
       .setStyle(TextInputStyle.Short);
 
-    const pix = new TextInputBuilder()
-      .setCustomId("pix")
-      .setLabel("Chave Pix")
-      .setStyle(TextInputStyle.Short);
-
-    const token = new TextInputBuilder()
-      .setCustomId("token")
-      .setLabel("Token Mercado Pago")
+    const api = new TextInputBuilder()
+      .setCustomId("api")
+      .setLabel("API MisticPay")
       .setStyle(TextInputStyle.Short);
 
     modal.addComponents(
       new ActionRowBuilder().addComponents(nome),
       new ActionRowBuilder().addComponents(descricao),
       new ActionRowBuilder().addComponents(imagem),
-      new ActionRowBuilder().addComponents(pix),
-      new ActionRowBuilder().addComponents(token)
+      new ActionRowBuilder().addComponents(api)
     );
 
     return interaction.showModal(modal);
@@ -181,31 +143,91 @@ client.on("interactionCreate", async (interaction) => {
     interaction.customId === "modalConfig"
   ) {
 
-    const data = {
-      nome: interaction.fields.getTextInputValue("nome"),
-      descricao: interaction.fields.getTextInputValue("descricao"),
-      imagem: interaction.fields.getTextInputValue("imagem"),
-      pix: interaction.fields.getTextInputValue("pix"),
-      token: interaction.fields.getTextInputValue("token")
-    };
+    const painels = getPainels();
 
-    fs.writeJsonSync(configPath, data);
+    const painel = painels.find(
+      p => p.mensagemId === interaction.message.id
+    );
+
+    if (!painel) return;
+
+    painel.nome = interaction.fields.getTextInputValue("nome");
+    painel.descricao = interaction.fields.getTextInputValue("descricao");
+    painel.imagem = interaction.fields.getTextInputValue("imagem");
+    painel.mistic = interaction.fields.getTextInputValue("api");
+
+    savePainels(painels);
+
+    const embed = new EmbedBuilder()
+      .setColor("#6a00ff")
+      .setTitle(painel.nome)
+      .setDescription(painel.descricao);
+
+    if (painel.imagem) {
+      embed.setImage(painel.imagem);
+    }
+
+    const row1 = new ActionRowBuilder().addComponents(
+
+      new ButtonBuilder()
+        .setCustomId("configurar")
+        .setLabel("⚙ Configurar")
+        .setStyle(ButtonStyle.Secondary),
+
+      new ButtonBuilder()
+        .setCustomId("produto")
+        .setLabel("➕ Adicionar Produto")
+        .setStyle(ButtonStyle.Success)
+
+    );
+
+    const menu = new StringSelectMenuBuilder()
+      .setCustomId("comprar")
+      .setPlaceholder("Selecione um Produto");
+
+    if (painel.produtos.length > 0) {
+
+      painel.produtos.forEach((p, i) => {
+
+        menu.addOptions({
+          label: p.nome,
+          description: `R$ ${p.valor}`,
+          value: `${i}`
+        });
+
+      });
+
+      const row2 = new ActionRowBuilder().addComponents(menu);
+
+      await interaction.message.edit({
+        embeds: [embed],
+        components: [row1, row2]
+      });
+
+    } else {
+
+      await interaction.message.edit({
+        embeds: [embed],
+        components: [row1]
+      });
+
+    }
 
     interaction.reply({
-      content: "Painel configurado.",
+      content: "Painel atualizado.",
       ephemeral: true
     });
 
   }
 
-  // ESTOQUE
+  // ADD PRODUTO
   if (
     interaction.isButton() &&
-    interaction.customId === "estoque"
+    interaction.customId === "produto"
   ) {
 
     const modal = new ModalBuilder()
-      .setCustomId("modalEstoque")
+      .setCustomId("modalProduto")
       .setTitle("Adicionar Produto");
 
     const nome = new TextInputBuilder()
@@ -234,15 +256,21 @@ client.on("interactionCreate", async (interaction) => {
 
   }
 
-  // SALVAR ESTOQUE
+  // SALVAR PRODUTO
   if (
     interaction.isModalSubmit() &&
-    interaction.customId === "modalEstoque"
+    interaction.customId === "modalProduto"
   ) {
 
-    const produtos = getEstoque();
+    const painels = getPainels();
 
-    produtos.push({
+    const painel = painels.find(
+      p => p.mensagemId === interaction.message.id
+    );
+
+    if (!painel) return;
+
+    painel.produtos.push({
       nome: interaction.fields.getTextInputValue("nome"),
       valor: interaction.fields.getTextInputValue("valor"),
       estoque: interaction.fields
@@ -250,7 +278,51 @@ client.on("interactionCreate", async (interaction) => {
         .split("\n")
     });
 
-    fs.writeJsonSync(estoquePath, produtos);
+    savePainels(painels);
+
+    const embed = new EmbedBuilder()
+      .setColor("#6a00ff")
+      .setTitle(painel.nome)
+      .setDescription(painel.descricao);
+
+    if (painel.imagem) {
+      embed.setImage(painel.imagem);
+    }
+
+    const row1 = new ActionRowBuilder().addComponents(
+
+      new ButtonBuilder()
+        .setCustomId("configurar")
+        .setLabel("⚙ Configurar")
+        .setStyle(ButtonStyle.Secondary),
+
+      new ButtonBuilder()
+        .setCustomId("produto")
+        .setLabel("➕ Adicionar Produto")
+        .setStyle(ButtonStyle.Success)
+
+    );
+
+    const menu = new StringSelectMenuBuilder()
+      .setCustomId("comprar")
+      .setPlaceholder("Selecione um Produto");
+
+    painel.produtos.forEach((p, i) => {
+
+      menu.addOptions({
+        label: p.nome,
+        description: `R$ ${p.valor}`,
+        value: `${i}`
+      });
+
+    });
+
+    const row2 = new ActionRowBuilder().addComponents(menu);
+
+    await interaction.message.edit({
+      embeds: [embed],
+      components: [row1, row2]
+    });
 
     interaction.reply({
       content: "Produto adicionado.",
@@ -259,27 +331,37 @@ client.on("interactionCreate", async (interaction) => {
 
   }
 
-  // PRODUTO
+  // COMPRAR
   if (
     interaction.isStringSelectMenu() &&
-    interaction.customId === "produtos"
+    interaction.customId === "comprar"
   ) {
 
-    const produtos = getEstoque();
-    const produto = produtos[interaction.values[0]];
+    const painels = getPainels();
+
+    const painel = painels.find(
+      p => p.mensagemId === interaction.message.id
+    );
+
+    if (!painel) return;
+
+    const produto = painel.produtos[interaction.values[0]];
 
     const canal = await interaction.guild.channels.create({
       name: `carrinho-${interaction.user.username}`,
       type: ChannelType.GuildText,
       permissionOverwrites: [
+
         {
           id: interaction.guild.id,
           deny: [PermissionsBitField.Flags.ViewChannel]
         },
+
         {
           id: interaction.user.id,
           allow: [PermissionsBitField.Flags.ViewChannel]
         }
+
       ]
     });
 
@@ -288,12 +370,14 @@ client.on("interactionCreate", async (interaction) => {
       .setTitle(produto.nome)
       .setDescription(`
 💸 Valor: R$ ${produto.valor}
+
+⏰ Este carrinho será fechado em 10 minutos.
       `);
 
     const row = new ActionRowBuilder().addComponents(
 
       new ButtonBuilder()
-        .setCustomId(`pagar_${interaction.values[0]}`)
+        .setCustomId("pagar")
         .setLabel("💸 Pagar")
         .setStyle(ButtonStyle.Success)
 
@@ -310,7 +394,6 @@ client.on("interactionCreate", async (interaction) => {
       ephemeral: true
     });
 
-    // APAGAR EM 10 MIN
     setTimeout(() => {
 
       if (canal.deletable) {
@@ -321,105 +404,40 @@ client.on("interactionCreate", async (interaction) => {
 
   }
 
-  // PAGAMENTO
+  // PAGAR
   if (
     interaction.isButton() &&
-    interaction.customId.startsWith("pagar_")
+    interaction.customId === "pagar"
   ) {
-
-    const id = interaction.customId.split("_")[1];
-
-    const produtos = getEstoque();
-    const produto = produtos[id];
-    const config = getConfig();
-
-    mercadopago.configure({
-      access_token: config.token
-    });
-
-    const payment_data = {
-      transaction_amount: Number(produto.valor),
-      description: produto.nome,
-      payment_method_id: "pix",
-      payer: {
-        email: "cliente@gmail.com"
-      }
-    };
-
-    const pagamento = await mercadopago.payment.create(payment_data);
-
-    const qr =
-      pagamento.body.point_of_interaction
-        .transaction_data.qr_code;
 
     const embed = new EmbedBuilder()
       .setColor("#6a00ff")
       .setTitle("Pagamento Pix")
       .setDescription(`
-💸 Valor: R$ ${produto.valor}
+🔄 Integre a API da MisticPay aqui.
 
-📋 Copie e Cole:
+Após pagamento aprovado:
 
-\`\`\`
-${qr}
-\`\`\`
-
-⏰ Você possui 10 minutos para pagar.
+✅ Produto será entregue automaticamente.
       `);
 
-    await interaction.reply({
-      embeds: [embed]
+    const row = new ActionRowBuilder().addComponents(
+
+      new ButtonBuilder()
+        .setCustomId("fechar")
+        .setLabel("🗑 Excluir Canal")
+        .setStyle(ButtonStyle.Danger)
+
+    );
+
+    interaction.reply({
+      embeds: [embed],
+      components: [row]
     });
-
-    // VERIFICAR PAGAMENTO
-    const intervalo = setInterval(async () => {
-
-      const status = await mercadopago.payment.findById(
-        pagamento.body.id
-      );
-
-      if (status.body.status === "approved") {
-
-        clearInterval(intervalo);
-
-        const item = produto.estoque.shift();
-
-        fs.writeJsonSync(estoquePath, produtos);
-
-        const aprovado = new EmbedBuilder()
-          .setColor("Green")
-          .setTitle("Pagamento Aprovado")
-          .setDescription(`
-✅ Você receberá seu produto daqui um momento.
-          `);
-
-        const row = new ActionRowBuilder().addComponents(
-
-          new ButtonBuilder()
-            .setCustomId("fechar")
-            .setLabel("🗑 Excluir Canal")
-            .setStyle(ButtonStyle.Danger)
-
-        );
-
-        await interaction.channel.send({
-          embeds: [aprovado],
-          components: [row]
-        });
-
-        await interaction.user.send(`
-📦 Seu Produto:
-
-${item}
-        `);
-
-      }
-
-    }, 5000);
 
   }
 
-  // FECHAR CANAL
+  // FECHAR
   if (
     interaction.isButton() &&
     interaction.customId === "fechar"
