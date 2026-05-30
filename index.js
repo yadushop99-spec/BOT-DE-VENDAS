@@ -84,7 +84,8 @@ client.on("messageCreate", async (message) => {
       nome: "Novo Painel",
       descricao: "Configure seu painel.",
       imagem: "",
-      chavePix: "",
+      pix: "",
+      qr: "",
       produtos: []
     });
 
@@ -126,11 +127,17 @@ client.on("interactionCreate", async (interaction) => {
       .setLabel("Chave Pix")
       .setStyle(TextInputStyle.Short);
 
+    const qr = new TextInputBuilder()
+      .setCustomId("qr")
+      .setLabel("URL do QR Code")
+      .setStyle(TextInputStyle.Short);
+
     modal.addComponents(
       new ActionRowBuilder().addComponents(nome),
       new ActionRowBuilder().addComponents(descricao),
       new ActionRowBuilder().addComponents(imagem),
-      new ActionRowBuilder().addComponents(pix)
+      new ActionRowBuilder().addComponents(pix),
+      new ActionRowBuilder().addComponents(qr)
     );
 
     return interaction.showModal(modal);
@@ -151,10 +158,20 @@ client.on("interactionCreate", async (interaction) => {
 
     if (!painel) return;
 
-    painel.nome = interaction.fields.getTextInputValue("nome");
-    painel.descricao = interaction.fields.getTextInputValue("descricao");
-    painel.imagem = interaction.fields.getTextInputValue("imagem");
-    painel.chavePix = interaction.fields.getTextInputValue("pix");
+    painel.nome =
+      interaction.fields.getTextInputValue("nome");
+
+    painel.descricao =
+      interaction.fields.getTextInputValue("descricao");
+
+    painel.imagem =
+      interaction.fields.getTextInputValue("imagem");
+
+    painel.pix =
+      interaction.fields.getTextInputValue("pix");
+
+    painel.qr =
+      interaction.fields.getTextInputValue("qr");
 
     savePainels(painels);
 
@@ -197,7 +214,8 @@ client.on("interactionCreate", async (interaction) => {
 
       });
 
-      const row2 = new ActionRowBuilder().addComponents(menu);
+      const row2 =
+        new ActionRowBuilder().addComponents(menu);
 
       await interaction.message.edit({
         embeds: [embed],
@@ -317,7 +335,8 @@ client.on("interactionCreate", async (interaction) => {
 
     });
 
-    const row2 = new ActionRowBuilder().addComponents(menu);
+    const row2 =
+      new ActionRowBuilder().addComponents(menu);
 
     await interaction.message.edit({
       embeds: [embed],
@@ -345,7 +364,8 @@ client.on("interactionCreate", async (interaction) => {
 
     if (!painel) return;
 
-    const produto = painel.produtos[interaction.values[0]];
+    const produto =
+      painel.produtos[interaction.values[0]];
 
     const canal = await interaction.guild.channels.create({
       name: `carrinho-${interaction.user.username}`,
@@ -371,7 +391,7 @@ client.on("interactionCreate", async (interaction) => {
       .setDescription(`
 💸 Valor: R$ ${produto.valor}
 
-⏰ Você possui 10 minutos para pagar.
+⏰ Este carrinho será fechado em 10 minutos.
       `);
 
     const row = new ActionRowBuilder().addComponents(
@@ -418,15 +438,55 @@ client.on("interactionCreate", async (interaction) => {
 
     if (!painel) return;
 
+    const embed = new EmbedBuilder()
+      .setColor("#6a00ff")
+      .setTitle("Pagamento Pix")
+      .setDescription(`
+💸 Chave Pix:
+
+\`\`\`
+${painel.pix}
+\`\`\`
+
+📎 Envie o comprovante após o pagamento.
+      `)
+      .setImage(painel.qr);
+
+    const row = new ActionRowBuilder().addComponents(
+
+      new ButtonBuilder()
+        .setCustomId("comprovante")
+        .setLabel("📎 Enviar Comprovante")
+        .setStyle(ButtonStyle.Success),
+
+      new ButtonBuilder()
+        .setCustomId("fechar")
+        .setLabel("🗑 Excluir Canal")
+        .setStyle(ButtonStyle.Danger)
+
+    );
+
+    interaction.reply({
+      embeds: [embed],
+      components: [row]
+    });
+
+  }
+
+  // MODAL COMPROVANTE
+  if (
+    interaction.isButton() &&
+    interaction.customId === "comprovante"
+  ) {
+
     const modal = new ModalBuilder()
       .setCustomId("modalComprovante")
-      .setTitle("Pagamento Pix");
+      .setTitle("Enviar Comprovante");
 
     const comprovante = new TextInputBuilder()
-      .setCustomId("comprovante")
+      .setCustomId("link")
       .setLabel("Link da Foto do Comprovante")
-      .setStyle(TextInputStyle.Paragraph)
-      .setRequired(true);
+      .setStyle(TextInputStyle.Paragraph);
 
     modal.addComponents(
       new ActionRowBuilder().addComponents(comprovante)
@@ -436,31 +496,21 @@ client.on("interactionCreate", async (interaction) => {
 
   }
 
-  // COMPROVANTE
+  // RECEBER COMPROVANTE
   if (
     interaction.isModalSubmit() &&
     interaction.customId === "modalComprovante"
   ) {
 
-    const painels = getPainels();
-
-    const painel = painels[0];
-
-    const comprovante =
-      interaction.fields.getTextInputValue("comprovante");
+    const link =
+      interaction.fields.getTextInputValue("link");
 
     const embed = new EmbedBuilder()
       .setColor("#6a00ff")
-      .setTitle("Pagamento Pix")
+      .setTitle("Comprovante Enviado")
       .setDescription(`
-💸 Chave Pix:
-
-\`\`\`
-${painel.chavePix}
-\`\`\`
-
 📎 Comprovante:
-${comprovante}
+${link}
 
 ⏰ Aguarde o suporte confirmar.
       `);
@@ -505,21 +555,33 @@ ${comprovante}
 
     }
 
+    await interaction.channel.bulkDelete(20).catch(() => {});
+
     const embed = new EmbedBuilder()
       .setColor("Green")
       .setTitle("Pagamento Confirmado")
       .setDescription(`
 ✅ Pagamento confirmado.
 
-📦 Produto entregue na DM.
+📦 Você receberá seu produto em instantes.
       `);
 
-    await interaction.channel.send({
-      embeds: [embed]
+    const row = new ActionRowBuilder().addComponents(
+
+      new ButtonBuilder()
+        .setCustomId("fechar")
+        .setLabel("🗑 Excluir Canal")
+        .setStyle(ButtonStyle.Danger)
+
+    );
+
+    interaction.channel.send({
+      embeds: [embed],
+      components: [row]
     });
 
     interaction.reply({
-      content: "Pagamento aprovado.",
+      content: "Pagamento confirmado.",
       ephemeral: true
     });
 
