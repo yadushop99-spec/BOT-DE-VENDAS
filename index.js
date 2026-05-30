@@ -59,12 +59,12 @@ client.on("messageCreate", async (message) => {
     const row = new ActionRowBuilder().addComponents(
 
       new ButtonBuilder()
-        .setCustomId("configurar")
+        .setCustomId(`configurar_temp`)
         .setLabel("⚙ Configurar")
         .setStyle(ButtonStyle.Secondary),
 
       new ButtonBuilder()
-        .setCustomId("produto")
+        .setCustomId(`produto_temp`)
         .setLabel("➕ Adicionar Produto")
         .setStyle(ButtonStyle.Success)
 
@@ -91,6 +91,25 @@ client.on("messageCreate", async (message) => {
 
     savePainels(painels);
 
+    const rowNovo = new ActionRowBuilder().addComponents(
+
+      new ButtonBuilder()
+        .setCustomId(`configurar_${painelMsg.id}`)
+        .setLabel("⚙ Configurar")
+        .setStyle(ButtonStyle.Secondary),
+
+      new ButtonBuilder()
+        .setCustomId(`produto_${painelMsg.id}`)
+        .setLabel("➕ Adicionar Produto")
+        .setStyle(ButtonStyle.Success)
+
+    );
+
+    painelMsg.edit({
+      embeds: [embed],
+      components: [rowNovo]
+    });
+
   }
 
 });
@@ -100,11 +119,14 @@ client.on("interactionCreate", async (interaction) => {
   // CONFIGURAR
   if (
     interaction.isButton() &&
-    interaction.customId === "configurar"
+    interaction.customId.startsWith("configurar_")
   ) {
 
+    const painelId =
+      interaction.customId.split("_")[1];
+
     const modal = new ModalBuilder()
-      .setCustomId(`modalConfig_${interaction.message.id}`)
+      .setCustomId(`modalConfig_${painelId}`)
       .setTitle("Configurar Painel");
 
     const nome = new TextInputBuilder()
@@ -150,13 +172,13 @@ client.on("interactionCreate", async (interaction) => {
     interaction.customId.startsWith("modalConfig_")
   ) {
 
-    const messageId =
+    const painelId =
       interaction.customId.split("_")[1];
 
     const painels = getPainels();
 
     const painel = painels.find(
-      p => p.mensagemId === messageId
+      p => p.mensagemId === painelId
     );
 
     if (!painel) return;
@@ -198,12 +220,12 @@ client.on("interactionCreate", async (interaction) => {
     const row1 = new ActionRowBuilder().addComponents(
 
       new ButtonBuilder()
-        .setCustomId("configurar")
+        .setCustomId(`configurar_${painel.mensagemId}`)
         .setLabel("⚙ Configurar")
         .setStyle(ButtonStyle.Secondary),
 
       new ButtonBuilder()
-        .setCustomId("produto")
+        .setCustomId(`produto_${painel.mensagemId}`)
         .setLabel("➕ Adicionar Produto")
         .setStyle(ButtonStyle.Success)
 
@@ -245,14 +267,17 @@ client.on("interactionCreate", async (interaction) => {
 
   }
 
-  // ADD PRODUTO
+  // PRODUTO
   if (
     interaction.isButton() &&
-    interaction.customId === "produto"
+    interaction.customId.startsWith("produto_")
   ) {
 
+    const painelId =
+      interaction.customId.split("_")[1];
+
     const modal = new ModalBuilder()
-      .setCustomId(`modalProduto_${interaction.message.id}`)
+      .setCustomId(`modalProduto_${painelId}`)
       .setTitle("Adicionar Produto");
 
     const nome = new TextInputBuilder()
@@ -287,13 +312,13 @@ client.on("interactionCreate", async (interaction) => {
     interaction.customId.startsWith("modalProduto_")
   ) {
 
-    const messageId =
+    const painelId =
       interaction.customId.split("_")[1];
 
     const painels = getPainels();
 
     const painel = painels.find(
-      p => p.mensagemId === messageId
+      p => p.mensagemId === painelId
     );
 
     if (!painel) return;
@@ -328,12 +353,12 @@ client.on("interactionCreate", async (interaction) => {
     const row1 = new ActionRowBuilder().addComponents(
 
       new ButtonBuilder()
-        .setCustomId("configurar")
+        .setCustomId(`configurar_${painel.mensagemId}`)
         .setLabel("⚙ Configurar")
         .setStyle(ButtonStyle.Secondary),
 
       new ButtonBuilder()
-        .setCustomId("produto")
+        .setCustomId(`produto_${painel.mensagemId}`)
         .setLabel("➕ Adicionar Produto")
         .setStyle(ButtonStyle.Success)
 
